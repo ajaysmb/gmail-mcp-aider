@@ -52,4 +52,19 @@ def send_email(to: str, subject: str, body: str, confirm: bool = True) -> str:
     return "sent"
 
 if __name__ == "__main__":
-    mcp.run()
+    import sys
+    if len(sys.argv) > 1 and sys.argv[1] == "test":
+        # Test mode - try the functions directly
+        print("Testing Gmail MCP...")
+        try:
+            messages = list_messages(max_results=5)
+            print(f"Found {len(messages)} messages: {messages}")
+            if messages:
+                msg = get_message(messages[0])
+                print(f"First message subject: {msg.get('payload', {}).get('headers', [{}])[0].get('value', 'No subject')}")
+        except Exception as e:
+            print(f"Error: {e}")
+    else:
+        print("Gmail MCP Server starting...")
+        print("Connect your MCP client to use the tools: list_messages, get_message, send_email")
+        mcp.run()
