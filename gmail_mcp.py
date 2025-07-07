@@ -1,6 +1,6 @@
 import pathlib
 from typing import List, Dict
-from mcp.server.fastmcp import FastMCP, tools
+from mcp.server.fastmcp import FastMCP
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
@@ -27,18 +27,18 @@ def get_service():
 
 svc = get_service()
 
-@tools
+@mcp.tool()
 def list_messages(query: str = "", max_results: int = 10) -> List[str]:
     """Return up to `max_results` message IDs matching `query`."""
     resp = svc.users().messages().list(userId="me", q=query, maxResults=max_results).execute()
     return [msg["id"] for msg in resp.get("messages", [])]
 
-@tools
+@mcp.tool()
 def get_message(message_id: str) -> Dict:
     """Fetch a full Gmail message by ID."""
     return svc.users().messages().get(userId="me", id=message_id, format="full").execute()
 
-@tools
+@mcp.tool()
 def send_email(to: str, subject: str, body: str, confirm: bool = True) -> str:
     """Send an email (requires confirmation unless `confirm` is False)."""
     if confirm:
