@@ -16,16 +16,29 @@ mcp = FastMCP(
 )
 
 def get_service():
+    import sys
+    print("Initializing Gmail service...", file=sys.stderr)
+    
     token_path = pathlib.Path("token.json")
     creds = Credentials.from_authorized_user_file(token_path, SCOPES) if token_path.exists() else None
+    
     if not creds or not creds.valid:
+        print("Credentials invalid or missing, starting OAuth flow...", file=sys.stderr)
         if creds and creds.expired and creds.refresh_token:
+            print("Refreshing expired credentials...", file=sys.stderr)
             creds.refresh(Request())
         else:
+            print("Starting new OAuth flow...", file=sys.stderr)
             flow = InstalledAppFlow.from_client_secrets_file("client_secret.json", SCOPES)
             creds = flow.run_local_server(port=8080)
         token_path.write_text(creds.to_json())
-    return build("gmail", "v1", credentials=creds)
+        print("Credentials saved successfully", file=sys.stderr)
+    else:
+        print("Using existing valid credentials", file=sys.stderr)
+    
+    service = build("gmail", "v1", credentials=creds)
+    print("Gmail service initialized successfully", file=sys.stderr)
+    return service
 
 svc = get_service()
 
@@ -146,6 +159,11 @@ def send_email(to: str, subject: str, body: str, confirm: bool = True) -> str:
 
 def main():
     import sys
+    import traceback
+    
+    # Add stderr logging for Claude Desktop
+    print("Gmail MCP Server initializing...", file=sys.stderr)
+    
     if len(sys.argv) > 1 and sys.argv[1] == "test":
         # Test mode - try the functions directly
         print("Testing Gmail MCP...")
@@ -157,10 +175,16 @@ def main():
                 print(f"First message subject: {msg.get('payload', {}).get('headers', [{}])[0].get('value', 'No subject')}")
         except Exception as e:
             print(f"Error: {e}")
+            traceback.print_exc()
     else:
-        print("Gmail MCP Server starting...")
-        print("Connect your MCP client to use the tools: list_messages, get_message, send_email")
-        mcp.run()
+        try:
+            print("Gmail MCP Server starting...", file=sys.stderr)
+            print("Available tools: list_messages, get_message, get_message_attachments, download_attachment, bulk_process_messages, send_email", file=sys.stderr)
+            mcp.run()
+        except Exception as e:
+            print(f"Error starting MCP server: {e}", file=sys.stderr)
+            traceback.print_exc(file=sys.stderr)
+            raise
 
 if __name__ == "__main__":
     main()
