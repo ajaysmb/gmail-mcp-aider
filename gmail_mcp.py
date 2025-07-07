@@ -51,7 +51,7 @@ def send_email(to: str, subject: str, body: str, confirm: bool = True) -> str:
     svc.users().messages().send(userId="me", body={"raw": raw}).execute()
     return "sent"
 
-if __name__ == "__main__":
+def main():
     import sys
     if len(sys.argv) > 1 and sys.argv[1] == "test":
         # Test mode - try the functions directly
@@ -68,3 +68,6 @@ if __name__ == "__main__":
         print("Gmail MCP Server starting...")
         print("Connect your MCP client to use the tools: list_messages, get_message, send_email")
         mcp.run()
+
+if __name__ == "__main__":
+    main()
