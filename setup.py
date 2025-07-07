@@ -1,10 +1,10 @@
-from setuptools import setup, find_packages
+from setuptools import setup
 
 setup(
     name="gmail-mcp",
     version="0.1.0",
     description="Gmail MCP Server for Claude Desktop",
-    packages=find_packages(),
+    py_modules=["gmail_mcp"],
     install_requires=[
         "mcp",
         "google-auth",
