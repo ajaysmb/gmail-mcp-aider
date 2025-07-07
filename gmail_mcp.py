@@ -1,5 +1,7 @@
 import pathlib
-from typing import List, Dict
+import base64
+import os
+from typing import List, Dict, Optional
 from mcp.server.fastmcp import FastMCP
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
@@ -28,8 +30,10 @@ def get_service():
 svc = get_service()
 
 @mcp.tool()
-def list_messages(query: str = "", max_results: int = 10) -> List[str]:
-    """Return up to `max_results` message IDs matching `query`."""
+def list_messages(query: str = "", max_results: int = 100) -> List[str]:
+    """Return up to `max_results` message IDs matching `query`. Can handle up to 500 messages."""
+    if max_results > 500:
+        max_results = 500  # Gmail API limit
     resp = svc.users().messages().list(userId="me", q=query, maxResults=max_results).execute()
     return [msg["id"] for msg in resp.get("messages", [])]
 
@@ -39,11 +43,100 @@ def get_message(message_id: str) -> Dict:
     return svc.users().messages().get(userId="me", id=message_id, format="full").execute()
 
 @mcp.tool()
+def get_message_attachments(message_id: str) -> List[Dict]:
+    """Get list of attachments for a message with their metadata."""
+    message = svc.users().messages().get(userId="me", id=message_id).execute()
+    attachments = []
+    
+    def extract_attachments(parts):
+        for part in parts:
+            if part.get("filename") and part.get("body", {}).get("attachmentId"):
+                attachments.append({
+                    "filename": part["filename"],
+                    "mimeType": part["mimeType"],
+                    "size": part["body"].get("size", 0),
+                    "attachmentId": part["body"]["attachmentId"]
+                })
+            elif part.get("parts"):
+                extract_attachments(part["parts"])
+    
+    if "parts" in message["payload"]:
+        extract_attachments(message["payload"]["parts"])
+    
+    return attachments
+
+@mcp.tool()
+def download_attachment(message_id: str, attachment_id: str, filename: str, save_path: str = "./downloads") -> str:
+    """Download an attachment and save it to the specified path."""
+    os.makedirs(save_path, exist_ok=True)
+    
+    attachment = svc.users().messages().attachments().get(
+        userId="me", messageId=message_id, id=attachment_id
+    ).execute()
+    
+    file_data = base64.urlsafe_b64decode(attachment["data"])
+    file_path = os.path.join(save_path, filename)
+    
+    with open(file_path, "wb") as f:
+        f.write(file_data)
+    
+    return f"Downloaded {filename} to {file_path} ({len(file_data)} bytes)"
+
+@mcp.tool()
+def bulk_process_messages(query: str = "", max_results: int = 50, include_attachments: bool = False) -> Dict:
+    """Process multiple messages at once, optionally including attachment info."""
+    message_ids = list_messages(query, max_results)
+    results = {
+        "total_messages": len(message_ids),
+        "messages": [],
+        "total_attachments": 0
+    }
+    
+    for msg_id in message_ids:
+        try:
+            msg = get_message(msg_id)
+            msg_info = {
+                "id": msg_id,
+                "subject": "",
+                "from": "",
+                "date": "",
+                "snippet": msg.get("snippet", ""),
+                "attachments": []
+            }
+            
+            # Extract headers
+            headers = msg.get("payload", {}).get("headers", [])
+            for header in headers:
+                name = header.get("name", "").lower()
+                if name == "subject":
+                    msg_info["subject"] = header.get("value", "")
+                elif name == "from":
+                    msg_info["from"] = header.get("value", "")
+                elif name == "date":
+                    msg_info["date"] = header.get("value", "")
+            
+            # Get attachments if requested
+            if include_attachments:
+                attachments = get_message_attachments(msg_id)
+                msg_info["attachments"] = attachments
+                results["total_attachments"] += len(attachments)
+            
+            results["messages"].append(msg_info)
+            
+        except Exception as e:
+            results["messages"].append({
+                "id": msg_id,
+                "error": str(e)
+            })
+    
+    return results
+
+@mcp.tool()
 def send_email(to: str, subject: str, body: str, confirm: bool = True) -> str:
     """Send an email (requires confirmation unless `confirm` is False)."""
     if confirm:
         raise RuntimeError("Confirmation required before sending email.")
-    import base64, email.message
+    import email.message
     msg = email.message.EmailMessage()
     msg["To"], msg["Subject"] = to, subject
     msg.set_content(body)
