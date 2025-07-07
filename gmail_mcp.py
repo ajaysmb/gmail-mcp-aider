@@ -18,8 +18,20 @@ mcp = FastMCP(
 def get_service():
     import sys
     print("Initializing Gmail service...", file=sys.stderr)
+    print(f"Working directory: {os.getcwd()}", file=sys.stderr)
     
-    token_path = pathlib.Path("token.json")
+    # Use absolute paths relative to script location
+    script_dir = pathlib.Path(__file__).parent
+    token_path = script_dir / "token.json"
+    client_secret_path = script_dir / "client_secret.json"
+    
+    print(f"Looking for token.json at: {token_path}", file=sys.stderr)
+    print(f"Looking for client_secret.json at: {client_secret_path}", file=sys.stderr)
+    
+    if not client_secret_path.exists():
+        print(f"ERROR: client_secret.json not found at {client_secret_path}", file=sys.stderr)
+        raise FileNotFoundError(f"client_secret.json not found at {client_secret_path}")
+    
     creds = Credentials.from_authorized_user_file(token_path, SCOPES) if token_path.exists() else None
     
     if not creds or not creds.valid:
@@ -29,7 +41,7 @@ def get_service():
             creds.refresh(Request())
         else:
             print("Starting new OAuth flow...", file=sys.stderr)
-            flow = InstalledAppFlow.from_client_secrets_file("client_secret.json", SCOPES)
+            flow = InstalledAppFlow.from_client_secrets_file(str(client_secret_path), SCOPES)
             creds = flow.run_local_server(port=8080)
         token_path.write_text(creds.to_json())
         print("Credentials saved successfully", file=sys.stderr)
