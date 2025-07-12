@@ -9,8 +9,8 @@ uber_trips = [
     {"DateTime": "Wed, 09 Jul 2025 05:13:00 +0000", "Cost": "₹55.00"},
 ]
 
-# Create CSV file
-with open('uber_trips.csv', mode='w', newline='') as file:
+# Create CSV file with utf-8 encoding
+with open('uber_trips.csv', mode='w', newline='', encoding='utf-8') as file:
     fieldnames = ['DateTime', 'Cost']
     writer = csv.DictWriter(file, fieldnames=fieldnames)
     
