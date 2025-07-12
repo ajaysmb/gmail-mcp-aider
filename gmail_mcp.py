@@ -179,17 +179,22 @@ def search_emails(query: str, max_results: int = 100) -> List[Dict]:
     
     while True:
         resp = svc.users().messages().list(userId="me", q=query, maxResults=max_results, pageToken=page_token).execute()
-        ids = [msg["id"] for msg in resp.get("messages", [])]
-        for msg_id in ids:
-            msg = svc.users().messages().get(
+        ids = resp.get("messages", [])
+        
+        if not ids:
+            break  # Exit if no messages are found
+        
+        for msg in ids:
+            msg_id = msg["id"]
+            msg_data = svc.users().messages().get(
                 userId="me", id=msg_id,
                 format="metadata",
                 metadataHeaders=["Subject", "From", "Date"]
             ).execute()
-            headers = msg.get("payload", {}).get("headers", [])
+            headers = msg_data.get("payload", {}).get("headers", [])
             entry = {
                 "id": msg_id,
-                "snippet": msg.get("snippet", "")
+                "snippet": msg_data.get("snippet", "")
             }
             for header in headers:
                 name = header.get("name", "").lower()
