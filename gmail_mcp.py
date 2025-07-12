@@ -169,6 +169,36 @@ def send_email(to: str, subject: str, body: str, confirm: bool = True) -> str:
     svc.users().messages().send(userId="me", body={"raw": raw}).execute()
     return "sent"
 
+@mpc.tool()
+def search_emails(query: str, max_results: int = 100) -> List[Dict]:
+    """Search emails using Gmail search operators."""
+    if max_results > 500:
+        max_results = 500  # Gmail API limit
+    resp = svc.users().messages().list(userId="me", q=query, maxResults=max_results).execute()
+    ids = [msg["id"] for msg in resp.get("messages", [])]
+    results = []
+    for msg_id in ids:
+        msg = svc.users().messages().get(
+            userId="me", id=msg_id,
+            format="metadata",
+            metadataHeaders=["Subject", "From", "Date"]
+        ).execute()
+        headers = msg.get("payload", {}).get("headers", [])
+        entry = {
+            "id": msg_id,
+            "snippet": msg.get("snippet", "")
+        }
+        for header in headers:
+            name = header.get("name", "").lower()
+            if name == "subject":
+                entry["subject"] = header.get("value", "")
+            elif name == "from":
+                entry["from"] = header.get("value", "")
+            elif name == "date":
+                entry["date"] = header.get("value", "")
+        results.append(entry)
+    return results
+
 def main():
     import sys
     import traceback

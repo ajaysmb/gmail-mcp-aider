@@ -9,6 +9,7 @@ A Model Context Protocol (MCP) server that provides Gmail integration for Claude
 - Bulk process multiple messages with metadata extraction
 - List and download email attachments
 - Send emails (with confirmation)
+- Search emails using Gmail search operators (via `search_emails`)
 
 ## Setup
 
