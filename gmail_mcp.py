@@ -169,7 +169,7 @@ def send_email(to: str, subject: str, body: str, confirm: bool = True) -> str:
     svc.users().messages().send(userId="me", body={"raw": raw}).execute()
     return "sent"
 
-@mpc.tool()
+@mcp.tool()
 def search_emails(query: str, max_results: int = 100) -> List[Dict]:
     """Search emails using Gmail search operators."""
     if max_results > 500:
