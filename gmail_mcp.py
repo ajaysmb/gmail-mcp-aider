@@ -170,7 +170,7 @@ def send_email(to: str, subject: str, body: str, confirm: bool = True) -> str:
     return "sent"
 
 @mcp.tool()
-def search_emails(query: str, max_results: int = 100) -> List[Dict]:
+def search_emails(query: str, max_results: int = 10) -> List[Dict]:
     """Search emails using Gmail search operators."""
     if max_results > 500:
         max_results = 500  # Gmail API limit
