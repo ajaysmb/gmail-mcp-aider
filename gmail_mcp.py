@@ -218,7 +218,9 @@ def main():
     import traceback
     
     # Add stderr logging for Claude Desktop
-    print("Gmail MCP Server initializing...", file=sys.stderr)
+    print("Gmail MCP Server initializing...", file=sys.stderr, flush=True)
+    # Debug: show invocation arguments
+    print(f"Command line args: {sys.argv}", file=sys.stderr, flush=True)
     
     if len(sys.argv) > 1 and sys.argv[1] == "test":
         # Test mode - try the functions directly
@@ -234,7 +236,7 @@ def main():
             traceback.print_exc()
     else:
         try:
-            print("Gmail MCP Server starting...", file=sys.stderr)
+            print("Gmail MCP Server starting...", file=sys.stderr, flush=True)
             print("Available tools: list_messages, get_message, get_message_attachments, download_attachment, bulk_process_messages, send_email", file=sys.stderr)
             global svc
             svc = get_service()
