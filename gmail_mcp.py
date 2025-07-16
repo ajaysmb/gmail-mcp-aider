@@ -43,11 +43,21 @@ def get_service():
             except Exception as e:
                 print(f"Refresh failed: {e}, starting new OAuth flow...", file=sys.stderr, flush=True)
                 flow = InstalledAppFlow.from_client_secrets_file(str(client_secret_path), SCOPES)
-                creds = flow.run_console()
+                # Console-based auth flow
+                auth_url, _ = flow.authorization_url(prompt='consent')
+                print(f"Please visit this URL and provide authorization code: {auth_url}", file=sys.stderr, flush=True)
+                code = input("Enter authorization code: ")
+                flow.fetch_token(code=code)
+                creds = flow.credentials
         else:
             print("Starting new OAuth flow...", file=sys.stderr)
             flow = InstalledAppFlow.from_client_secrets_file(str(client_secret_path), SCOPES)
-            creds = flow.run_console()
+            # Console-based auth flow
+            auth_url, _ = flow.authorization_url(prompt='consent')
+            print(f"Please visit this URL and provide authorization code: {auth_url}", file=sys.stderr, flush=True)
+            code = input("Enter authorization code: ")
+            flow.fetch_token(code=code)
+            creds = flow.credentials
         token_path.write_text(creds.to_json())
         print("Credentials saved successfully", file=sys.stderr)
     else:
