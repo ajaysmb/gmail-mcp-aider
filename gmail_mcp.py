@@ -52,7 +52,8 @@ def get_service():
     print("Gmail service initialized successfully", file=sys.stderr)
     return service
 
-svc = get_service()
+# Gmail service will be initialized later to avoid blocking on import
+svc = None
 
 @mcp.tool()
 def list_messages(query: str = "", max_results: int = 100) -> List[str]:
@@ -235,6 +236,8 @@ def main():
         try:
             print("Gmail MCP Server starting...", file=sys.stderr)
             print("Available tools: list_messages, get_message, get_message_attachments, download_attachment, bulk_process_messages, send_email", file=sys.stderr)
+            global svc
+            svc = get_service()
             mcp.run()
         except Exception as e:
             print(f"Error starting MCP server: {e}", file=sys.stderr)
