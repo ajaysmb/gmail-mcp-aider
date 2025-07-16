@@ -228,6 +228,32 @@ def search_emails(query: str, max_results: int = 10) -> List[Dict]:
     
     return results
 
+# ——— New OAuth helper tools ———
+@mcp.tool()
+def authenticate() -> dict:
+    """Initiate OAuth flow, return URL for user authentication."""
+    import pathlib
+    client_secret_path = pathlib.Path(__file__).parent / "client_secret.json"
+    flow = InstalledAppFlow.from_client_secrets_file(str(client_secret_path), SCOPES)
+    auth_url, _ = flow.authorization_url(access_type="offline", prompt="consent")
+    return {"auth_url": auth_url}
+
+@mcp.tool()
+def complete_auth(code: str) -> str:
+    """Complete OAuth flow with provided code and save credentials."""
+    import pathlib
+    from googleapiclient.discovery import build
+    script_dir = pathlib.Path(__file__).parent
+    client_secret_path = script_dir / "client_secret.json"
+    token_path = script_dir / "token.json"
+    flow = InstalledAppFlow.from_client_secrets_file(str(client_secret_path), SCOPES)
+    flow.fetch_token(code=code)
+    creds = flow.credentials
+    token_path.write_text(creds.to_json())
+    global svc
+    svc = build("gmail", "v1", credentials=creds)
+    return "Authentication successful, credentials saved."
+
 def main():
     import sys
     import traceback
@@ -253,8 +279,6 @@ def main():
         try:
             print("Gmail MCP Server starting...", file=sys.stderr, flush=True)
             print("Available tools: list_messages, get_message, get_message_attachments, download_attachment, bulk_process_messages, send_email", file=sys.stderr)
-            global svc
-            svc = get_service()
             mcp.run()
         except Exception as e:
             print(f"Error starting MCP server: {e}", file=sys.stderr)
