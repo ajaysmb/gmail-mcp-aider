@@ -37,8 +37,13 @@ def get_service():
     if not creds or not creds.valid:
         print("Credentials invalid or missing, starting OAuth flow...", file=sys.stderr)
         if creds and creds.expired and creds.refresh_token:
-            print("Refreshing expired credentials...", file=sys.stderr)
-            creds.refresh(Request())
+            try:
+                print("Refreshing expired credentials...", file=sys.stderr)
+                creds.refresh(Request())
+            except Exception as e:
+                print(f"Refresh failed: {e}, starting new OAuth flow...", file=sys.stderr, flush=True)
+                flow = InstalledAppFlow.from_client_secrets_file(str(client_secret_path), SCOPES)
+                creds = flow.run_console()
         else:
             print("Starting new OAuth flow...", file=sys.stderr)
             flow = InstalledAppFlow.from_client_secrets_file(str(client_secret_path), SCOPES)
