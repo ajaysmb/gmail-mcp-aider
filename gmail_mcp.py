@@ -42,7 +42,7 @@ def get_service():
         else:
             print("Starting new OAuth flow...", file=sys.stderr)
             flow = InstalledAppFlow.from_client_secrets_file(str(client_secret_path), SCOPES)
-            creds = flow.run_local_server(port=8080)
+            creds = flow.run_console()
         token_path.write_text(creds.to_json())
         print("Credentials saved successfully", file=sys.stderr)
     else:
