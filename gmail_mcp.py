@@ -228,6 +228,15 @@ def search_emails(query: str, max_results: int = 10) -> List[Dict]:
     
     return results
 
+
+@mcp.tool()
+def get_latest_email() -> Dict:
+    """Get the most recent Gmail message."""
+    ids = list_messages(max_results=1)
+    if not ids:
+        return {}
+    return get_message(ids[0])
+
 # ——— New OAuth helper tools ———
 @mcp.tool()
 def authenticate() -> dict:
