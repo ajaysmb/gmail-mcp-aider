@@ -5,6 +5,7 @@ from typing import List, Dict, Optional
 from mcp.server.fastmcp import FastMCP
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
+from google.auth.exceptions import RefreshError
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 
@@ -37,6 +38,7 @@ def get_service():
     if not creds or not creds.valid:
         print("Credentials invalid or missing, starting OAuth flow...", file=sys.stderr)
         if creds and creds.expired and creds.refresh_token:
+<<<<<<< HEAD
             try:
                 print("Refreshing expired credentials...", file=sys.stderr)
                 creds.refresh(Request())
@@ -49,8 +51,17 @@ def get_service():
                 code = input("Enter authorization code: ")
                 flow.fetch_token(code=code)
                 creds = flow.credentials
+=======
+            print("Refreshing expired credentials...", file=sys.stderr)
+            try:
+                creds.refresh(Request())
+            except RefreshError:
+                print("Starting new OAuth flow via local server...", file=sys.stderr)
+                flow = InstalledAppFlow.from_client_secrets_file(str(client_secret_path), SCOPES)
+                creds = flow.run_local_server(port=8080)
+>>>>>>> save-work
         else:
-            print("Starting new OAuth flow...", file=sys.stderr)
+            print("Starting new OAuth flow via local server...", file=sys.stderr)
             flow = InstalledAppFlow.from_client_secrets_file(str(client_secret_path), SCOPES)
             # Console-based auth flow
             auth_url, _ = flow.authorization_url(prompt='consent')
@@ -266,6 +277,15 @@ def complete_auth(code: str) -> str:
 def main():
     import sys
     import traceback
+    import pathlib
+
+    # Redirect stderr to a log file
+    script_dir = pathlib.Path(__file__).parent
+    log_path = script_dir / "gmail_mcp.log"
+    try:
+        sys.stderr = open(log_path, "a")
+    except Exception as e:
+        print(f"ERROR: Could not redirect stderr to {log_path}: {e}", file=sys.__stderr__)
     
     # Add stderr logging for Claude Desktop
     print("Gmail MCP Server initializing...", file=sys.stderr, flush=True)
