@@ -5,6 +5,7 @@ from typing import List, Dict, Optional
 from mcp.server.fastmcp import FastMCP
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
+from google.auth.exceptions import RefreshError
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 
@@ -38,7 +39,16 @@ def get_service():
         print("Credentials invalid or missing, starting OAuth flow...", file=sys.stderr)
         if creds and creds.expired and creds.refresh_token:
             print("Refreshing expired credentials...", file=sys.stderr)
-            creds.refresh(Request())
+            try:
+                creds.refresh(Request())
+            except RefreshError:
+                print("Refresh failed, starting new OAuth flow...", file=sys.stderr)
+                flow = InstalledAppFlow.from_client_secrets_file(str(client_secret_path), SCOPES)
+                auth_url, _ = flow.authorization_url(access_type="offline", include_granted_scopes=True)
+                print(f"Please go to this URL and authorize access: {auth_url}", file=sys.stderr)
+                code = input("Enter the authorization code: ")
+                flow.fetch_token(code=code)
+                creds = flow.credentials
         else:
             print("Starting new OAuth flow...", file=sys.stderr)
             flow = InstalledAppFlow.from_client_secrets_file(str(client_secret_path), SCOPES)
