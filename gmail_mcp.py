@@ -42,7 +42,11 @@ def get_service():
         else:
             print("Starting new OAuth flow...", file=sys.stderr)
             flow = InstalledAppFlow.from_client_secrets_file(str(client_secret_path), SCOPES)
-            creds = flow.run_console()
+            auth_url, _ = flow.authorization_url(access_type="offline", include_granted_scopes=True)
+            print(f"Please go to this URL and authorize access: {auth_url}", file=sys.stderr)
+            code = input("Enter the authorization code: ")
+            flow.fetch_token(code=code)
+            creds = flow.credentials
         token_path.write_text(creds.to_json())
         print("Credentials saved successfully", file=sys.stderr)
     else:
