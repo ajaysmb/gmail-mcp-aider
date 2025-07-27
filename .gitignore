@@ -26,3 +26,27 @@ Thumbs.db
 # Logs
 *.log
 .aider*
+
+# OAuth credentials & tokens
+client_secret.json
+credentials.json
+service_account.json
+token.json
+token*.pickle
+
+# Env vars
+.env
+.env.*
+
+# Private CSV data
+july_spends.csv
+swiggy_july_spends.csv
+swiggy_spends.csv
+swiggy_spends_2.csv
+uber_spends.csv
+test.csv
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
