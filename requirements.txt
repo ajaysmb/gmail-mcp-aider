@@ -1,5 +1,21 @@
 mcp[cli]
-google-api-python-client
-google-auth-oauthlib
-google-auth-httplib2
 uv
+
+# Core web framework
+fastapi>=0.110
+
+# ASGI server (Hot‑reload & production workers included in the “standard” extra)
+uvicorn[standard]>=0.27
+
+# Gmail / Google API stack
+google-api-python-client>=2.105
+google-auth>=2.29
+google-auth-oauthlib>=1.2
+google-auth-httplib2>=0.2
+httplib2>=0.22
+
+# MCP wrapper (FastMCP lives here; adjust if your org publishes it under a different name)
+mcp-server>=0.1  # replace with the actual package name/version if different
+
+# Optional: type stubs to silence Pylance warnings
+types-google-api-python-client>=2.105
