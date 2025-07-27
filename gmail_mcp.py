@@ -220,6 +220,15 @@ def search_emails(query: str, max_results: int = 10) -> List[Dict]:
 def main():
     import sys
     import traceback
+    import pathlib
+
+    # Redirect stderr to a log file
+    script_dir = pathlib.Path(__file__).parent
+    log_path = script_dir / "gmail_mcp.log"
+    try:
+        sys.stderr = open(log_path, "a")
+    except Exception as e:
+        print(f"ERROR: Could not redirect stderr to {log_path}: {e}", file=sys.__stderr__)
     
     # Add stderr logging for Claude Desktop
     print("Gmail MCP Server initializing...", file=sys.stderr)
