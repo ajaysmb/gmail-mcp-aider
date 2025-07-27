@@ -42,21 +42,13 @@ def get_service():
             try:
                 creds.refresh(Request())
             except RefreshError:
-                print("Refresh failed, starting new OAuth flow...", file=sys.stderr)
+                print("Starting new OAuth flow via local server...", file=sys.stderr)
                 flow = InstalledAppFlow.from_client_secrets_file(str(client_secret_path), SCOPES)
-                auth_url, _ = flow.authorization_url(access_type="offline", include_granted_scopes=True)
-                print(f"Please go to this URL and authorize access: {auth_url}", file=sys.stderr)
-                code = input("Enter the authorization code: ")
-                flow.fetch_token(code=code)
-                creds = flow.credentials
+                creds = flow.run_local_server(port=8080)
         else:
-            print("Starting new OAuth flow...", file=sys.stderr)
+            print("Starting new OAuth flow via local server...", file=sys.stderr)
             flow = InstalledAppFlow.from_client_secrets_file(str(client_secret_path), SCOPES)
-            auth_url, _ = flow.authorization_url(access_type="offline", include_granted_scopes=True)
-            print(f"Please go to this URL and authorize access: {auth_url}", file=sys.stderr)
-            code = input("Enter the authorization code: ")
-            flow.fetch_token(code=code)
-            creds = flow.credentials
+            creds = flow.run_local_server(port=8080)
         token_path.write_text(creds.to_json())
         print("Credentials saved successfully", file=sys.stderr)
     else:
