@@ -50,3 +50,7 @@ test.csv
 build/
 dist/
 *.egg-info/
+
+# Additional files to ignore
+messedup.py
+uber_trips.csv
