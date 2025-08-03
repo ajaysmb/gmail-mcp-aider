@@ -97,6 +97,58 @@ def get_service():
     return service
 
 
+def _extract_headers(payload: dict, header_names: List[str]) -> Dict[str, str]:
+    """Extract specific headers from message payload."""
+    headers = {}
+    for header in payload.get("headers", []):
+        name = header.get("name", "").lower()
+        if name in [h.lower() for h in header_names]:
+            headers[name] = header.get("value", "")
+    return headers
+
+
+def _summarize_message(message: Dict) -> Dict:
+    """Create a compact summary of a message for LLM consumption."""
+    payload = message.get("payload", {})
+    headers = _extract_headers(payload, ["Subject", "From", "To", "Date"])
+    
+    # Get snippet or create one from body if needed
+    snippet = message.get("snippet", "")
+    if not snippet and "parts" in payload:
+        # Try to get text content for snippet
+        for part in payload["parts"]:
+            if part.get("mimeType") == "text/plain" and "body" in part:
+                data = part["body"].get("data", "")
+                if data:
+                    try:
+                        snippet = base64.urlsafe_b64decode(data).decode("utf-8")[:200]
+                    except:
+                        snippet = "[Could not decode content]"
+                    break
+    
+    return {
+        "id": message.get("id", ""),
+        "threadId": message.get("threadId", ""),
+        "subject": headers.get("subject", ""),
+        "from": headers.get("from", ""),
+        "to": headers.get("to", ""),
+        "date": headers.get("date", ""),
+        "snippet": snippet[:300],  # Limit snippet length
+        "sizeEstimate": message.get("sizeEstimate", 0),
+        "labelIds": message.get("labelIds", [])
+    }
+
+
+def _summarize_attachment(attachment: Dict) -> Dict:
+    """Create a compact summary of an attachment."""
+    return {
+        "filename": attachment.get("filename", ""),
+        "mimeType": attachment.get("mimeType", ""),
+        "size": attachment.get("size", 0),
+        "attachmentId": attachment.get("attachmentId", "")
+    }
+
+
 @mcp.tool()
 def list_messages(query: str = "", max_results: int = 100) -> List[str]:
     """Return up to `max_results` message IDs matching `query`. Can handle up to 500 messages."""
@@ -112,30 +164,41 @@ def list_messages(query: str = "", max_results: int = 100) -> List[str]:
 
 
 @mcp.tool()
-def get_message(message_id: str) -> Dict:
-    """Fetch a full Gmail message by ID."""
-    return (
-        svc.users().messages().get(userId="me", id=message_id, format="full").execute()
+def get_message_summary(message_id: str) -> Dict:
+    """Fetch a compact summary of a Gmail message by ID."""
+    # Use metadata format to reduce data transfer
+    message = (
+        svc.users().messages().get(userId="me", id=message_id, format="metadata").execute()
     )
+    return _summarize_message(message)
 
 
 @mcp.tool()
-def get_message_attachments(message_id: str) -> List[Dict]:
+def get_message_full_summary(message_id: str) -> Dict:
+    """Fetch a full summary of a Gmail message including body snippet."""
+    # Use full format only when needed
+    message = (
+        svc.users().messages().get(userId="me", id=message_id, format="full").execute()
+    )
+    return _summarize_message(message)
+
+
+@mcp.tool()
+def get_message_attachments_summary(message_id: str) -> List[Dict]:
     """Get list of attachments for a message with their metadata."""
-    message = svc.users().messages().get(userId="me", id=message_id).execute()
+    # Use minimal format for attachments
+    message = svc.users().messages().get(userId="me", id=message_id, format="full").execute()
     attachments = []
 
     def extract_attachments(parts):
         for part in parts:
             if part.get("filename") and part.get("body", {}).get("attachmentId"):
-                attachments.append(
-                    {
-                        "filename": part["filename"],
-                        "mimeType": part["mimeType"],
-                        "size": part["body"].get("size", 0),
-                        "attachmentId": part["body"]["attachmentId"],
-                    }
-                )
+                attachments.append(_summarize_attachment({
+                    "filename": part["filename"],
+                    "mimeType": part["mimeType"],
+                    "size": part["body"].get("size", 0),
+                    "attachmentId": part["body"]["attachmentId"],
+                }))
             elif part.get("parts"):
                 extract_attachments(part["parts"])
 
@@ -170,50 +233,31 @@ def download_attachment(
 
 
 @mcp.tool()
-def bulk_process_messages(
-    query: str = "", max_results: int = 50, include_attachments: bool = False
+def bulk_process_messages_summary(
+    query: str = "", max_results: int = 50
 ) -> Dict:
-    """Process multiple messages at once, optionally including attachment info."""
+    """Process multiple messages at once, returning compact summaries."""
     message_ids = list_messages(query, max_results)
     results = {
         "total_messages": len(message_ids),
         "messages": [],
-        "total_attachments": 0,
     }
 
     for msg_id in message_ids:
         try:
-            msg = get_message(msg_id)
-            msg_info = {
-                "id": msg_id,
-                "subject": "",
-                "from": "",
-                "date": "",
-                "snippet": msg.get("snippet", ""),
-                "attachments": [],
-            }
-
-            # Extract headers
-            headers = msg.get("payload", {}).get("headers", [])
-            for header in headers:
-                name = header.get("name", "").lower()
-                if name == "subject":
-                    msg_info["subject"] = header.get("value", "")
-                elif name == "from":
-                    msg_info["from"] = header.get("value", "")
-                elif name == "date":
-                    msg_info["date"] = header.get("value", "")
-
-            # Get attachments if requested
-            if include_attachments:
-                attachments = get_message_attachments(msg_id)
-                msg_info["attachments"] = attachments
-                results["total_attachments"] += len(attachments)
-
-            results["messages"].append(msg_info)
-
+            # Use metadata format for efficient data transfer
+            msg = svc.users().messages().get(
+                userId="me", 
+                id=msg_id, 
+                format="metadata",
+                metadataHeaders=["Subject", "From", "To", "Date"]
+            ).execute()
+            results["messages"].append(_summarize_message(msg))
         except Exception as e:
-            results["messages"].append({"id": msg_id, "error": str(e)})
+            results["messages"].append({
+                "id": msg_id, 
+                "error": str(e)
+            })
 
     return results
 
@@ -234,64 +278,52 @@ def send_email(to: str, subject: str, body: str, confirm: bool = True) -> str:
 
 
 @mcp.tool()
-def search_emails(query: str, max_results: int = 10) -> List[Dict]:
-    """Search emails using Gmail search operators."""
+def search_emails_summary(query: str, max_results: int = 10) -> List[Dict]:
+    """Search emails using Gmail search operators, returning compact summaries."""
     if max_results > 500:
         max_results = 500  # Gmail API limit
     results = []
-    page_token = None
 
-    while True:
-        resp = (
-            svc.users()
-            .messages()
-            .list(userId="me", q=query, maxResults=max_results, pageToken=page_token)
-            .execute()
+    resp = (
+        svc.users()
+        .messages()
+        .list(
+            userId="me", 
+            q=query, 
+            maxResults=max_results,
+            fields="messages(id)"  # Only request IDs to minimize data
         )
-        ids = resp.get("messages", [])
-
-        if not ids:
-            break  # Exit if no messages are found
-
-        for msg in ids:
-            msg_id = msg["id"]
-            msg_data = (
-                svc.users()
-                .messages()
-                .get(
-                    userId="me",
-                    id=msg_id,
-                    format="metadata",
-                    metadataHeaders=["Subject", "From", "Date"],
-                )
-                .execute()
-            )
-            headers = msg_data.get("payload", {}).get("headers", [])
-            entry = {"id": msg_id, "snippet": msg_data.get("snippet", "")}
-            for header in headers:
-                name = header.get("name", "").lower()
-                if name == "subject":
-                    entry["subject"] = header.get("value", "")
-                elif name == "from":
-                    entry["from"] = header.get("value", "")
-                elif name == "date":
-                    entry["date"] = header.get("value", "")
-            results.append(entry)
-
-        page_token = resp.get("nextPageToken")
-        if not page_token:
-            break
+        .execute()
+    )
+    
+    message_ids = [msg["id"] for msg in resp.get("messages", [])]
+    
+    # Get metadata for each message
+    for msg_id in message_ids:
+        try:
+            msg = svc.users().messages().get(
+                userId="me", 
+                id=msg_id, 
+                format="metadata",
+                metadataHeaders=["Subject", "From", "To", "Date"]
+            ).execute()
+            results.append(_summarize_message(msg))
+        except Exception as e:
+            results.append({
+                "id": msg_id,
+                "error": str(e)
+            })
 
     return results
 
 
 @mcp.tool()
-def get_latest_email() -> Dict:
-    """Get the most recent Gmail message."""
+def get_latest_email_summary() -> Dict:
+    """Get a compact summary of the most recent Gmail message."""
     ids = list_messages(max_results=1)
     if not ids:
         return {}
-    return get_message(ids[0])
+    return get_message_summary(ids[0])
 
 
 # ——— OAuth helper tools ———
@@ -343,10 +375,8 @@ def main():
             messages = list_messages(max_results=5)
             print(f"Found {len(messages)} messages: {messages}")
             if messages:
-                msg = get_message(messages[0])
-                print(
-                    f"First message subject: {msg.get('payload', {}).get('headers', [{}])[0].get('value', 'No subject')}"
-                )
+                msg = get_message_summary(messages[0])
+                print(f"First message summary: {msg}")
         except Exception as e:
             print(f"Error: {e}")
             traceback.print_exc()
@@ -354,7 +384,7 @@ def main():
         try:
             print("Gmail MCP Server starting...", file=sys.stderr, flush=True)
             print(
-                "Available tools: list_messages, get_message, get_message_attachments, download_attachment, bulk_process_messages, send_email",
+                "Available tools: list_messages, get_message_summary, get_message_full_summary, get_message_attachments_summary, download_attachment, bulk_process_messages_summary, send_email",
                 file=sys.stderr,
             )
             mcp.run()
