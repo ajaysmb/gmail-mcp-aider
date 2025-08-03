@@ -1,7 +1,9 @@
 import pathlib
 import base64
 import os
-from typing import List, Dict, Optional, Union
+import sys
+import traceback
+from typing import List, Dict, Optional
 from mcp.server.fastmcp import FastMCP
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
@@ -19,10 +21,12 @@ mcp = FastMCP(
     description="Expose basic Gmail actions to any MCP client",
 )
 
+# Gmail service will be initialized later to avoid blocking on import
+svc = None
+
 
 def get_service():
-    import sys
-
+    """Initialize and return the Gmail service."""
     print("Initializing Gmail service...", file=sys.stderr)
     print(f"Working directory: {os.getcwd()}", file=sys.stderr)
 
@@ -53,12 +57,8 @@ def get_service():
             try:
                 print("Refreshing expired credentials...", file=sys.stderr)
                 creds.refresh(Request())
-            except Exception as e:
-                print(
-                    f"Refresh failed: {e}, starting new OAuth flow...",
-                    file=sys.stderr,
-                    flush=True,
-                )
+            except RefreshError:
+                print("Starting new OAuth flow via console...", file=sys.stderr)
                 flow = InstalledAppFlow.from_client_secrets_file(
                     str(client_secret_path), SCOPES
                 )
@@ -72,17 +72,8 @@ def get_service():
                 code = input("Enter authorization code: ")
                 flow.fetch_token(code=code)
                 creds = flow.credentials
-            print("Refreshing expired credentials...", file=sys.stderr)
-            try:
-                creds.refresh(Request())
-            except RefreshError:
-                print("Starting new OAuth flow via local server...", file=sys.stderr)
-                flow = InstalledAppFlow.from_client_secrets_file(
-                    str(client_secret_path), SCOPES
-                )
-                creds = flow.run_local_server(port=8080)
         else:
-            print("Starting new OAuth flow via local server...", file=sys.stderr)
+            print("Starting new OAuth flow via console...", file=sys.stderr)
             flow = InstalledAppFlow.from_client_secrets_file(
                 str(client_secret_path), SCOPES
             )
@@ -104,10 +95,6 @@ def get_service():
     service = build("gmail", "v1", credentials=creds)
     print("Gmail service initialized successfully", file=sys.stderr)
     return service
-
-
-# Gmail service will be initialized later to avoid blocking on import
-svc = None
 
 
 @mcp.tool()
@@ -307,12 +294,10 @@ def get_latest_email() -> Dict:
     return get_message(ids[0])
 
 
-# ——— New OAuth helper tools ———
+# ——— OAuth helper tools ———
 @mcp.tool()
 def authenticate() -> dict:
     """Initiate OAuth flow, return URL for user authentication."""
-    import pathlib
-
     client_secret_path = pathlib.Path(__file__).parent / "client_secret.json"
     flow = InstalledAppFlow.from_client_secrets_file(str(client_secret_path), SCOPES)
     auth_url, _ = flow.authorization_url(access_type="offline", prompt="consent")
@@ -322,9 +307,6 @@ def authenticate() -> dict:
 @mcp.tool()
 def complete_auth(code: str) -> str:
     """Complete OAuth flow with provided code and save credentials."""
-    import pathlib
-    from googleapiclient.discovery import build
-
     script_dir = pathlib.Path(__file__).parent
     client_secret_path = script_dir / "client_secret.json"
     token_path = script_dir / "token.json"
@@ -338,10 +320,7 @@ def complete_auth(code: str) -> str:
 
 
 def main():
-    import sys
-    import traceback
-    import pathlib
-
+    """Main entry point for the Gmail MCP server."""
     # Redirect stderr to a log file
     script_dir = pathlib.Path(__file__).parent
     log_path = script_dir / "gmail_mcp.log"
@@ -386,4 +365,12 @@ def main():
 
 
 if __name__ == "__main__":
+    # Initialize the service before running
+    try:
+        svc = get_service()
+    except Exception as e:
+        print(f"Failed to initialize Gmail service: {e}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
+        sys.exit(1)
+        
     main()
