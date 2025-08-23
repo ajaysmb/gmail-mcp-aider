@@ -111,7 +111,7 @@ The app will create **`token.json`** here after your first login.
 
 ## 6) Install Python Dependencies
 
-> You said you already have a `requirements.txt`. Use it here.
+> Install Requirements
 
 ### macOS / Linux
 
