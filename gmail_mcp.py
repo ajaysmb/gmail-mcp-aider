@@ -4,15 +4,6 @@
 gmail_mcp.py
 Gmail MCP Server — aggressively optimized for token/bandwidth efficiency.
 
-Key features:
-- Tight `fields=` masks and `metadataHeaders` to minimize payloads.
-- Compact, short-key JSON schema and whitespace-free serialization.
-- Batch fetching that returns minimized items only (no raw Gmail JSON leaks).
-- Cache stores minimized summaries.
-- get_message_full: flags `include_html` (default False), `strip_html` (default False),
-  and `max_chars` (default 4096). If `strip_html=True`, HTML is converted to text and
-  used for `bt` when no text/plain is available; `bh` is suppressed unless `include_html=True`.
-- Thread-level tools: list_threads, get_thread_summary.
 """
 
 import asyncio
