@@ -1,3 +1,5 @@
+OPTIMIZATION_REPORT.md
+
 # Sensitive files - OAuth credentials and tokens
 client_secret.json
 credentials.json
