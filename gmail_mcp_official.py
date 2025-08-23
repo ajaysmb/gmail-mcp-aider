@@ -1,7 +1,159 @@
-.get("sizeEstimate", 0),
+#!/usr/bin/env python3
+"""
+Gmail MCP Server - Provides access to Gmail functionality via MCP protocol
+"""
+
+import asyncio
+import base64
+import json
+import os
+import sys
+import traceback
+from typing import Any, Dict, List, Optional
+
+# Google API imports
+from google.auth.transport.requests import Request
+from google.oauth2.credentials import Credentials
+from google_auth_oauthlib.flow import InstalledAppFlow
+from googleapiclient.discovery import build
+
+# MCP imports
+from mcp.server import Server
+from mcp.server.stdio import stdio_server
+from mcp.types import (
+    Tool,
+    TextContent,
+)
+
+# Global variables
+gmail_service = None
+SCOPES = [
+    'https://www.googleapis.com/auth/gmail.readonly',
+    'https://www.googleapis.com/auth/gmail.send',
+    'https://www.googleapis.com/auth/gmail.modify'
+]
+
+# Get the directory where this script is located
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+TOKEN_FILE = os.path.join(SCRIPT_DIR, 'token.json')
+CREDENTIALS_FILE = os.path.join(SCRIPT_DIR, 'client_secret.json')
+
+# Create the server instance
+server = Server("gmail-mcp")
+
+class AuthenticationError(Exception):
+    """Custom exception for authentication errors."""
+    pass
+
+def log_message(message: str) -> None:
+    """Log message to stderr for debugging."""
+    print(f"[Gmail MCP] {message}", file=sys.stderr)
+
+def get_credentials() -> Optional[Credentials]:
+    """Get or refresh OAuth credentials."""
+    creds = None
+    
+    # Load existing token
+    if os.path.exists(TOKEN_FILE):
+        try:
+            creds = Credentials.from_authorized_user_file(TOKEN_FILE, SCOPES)
+            log_message("Loaded existing credentials from token.json")
+        except Exception as e:
+            log_message(f"Error loading token.json: {e}")
+            # Delete corrupted token file
+            try:
+                os.remove(TOKEN_FILE)
+                log_message("Deleted corrupted token.json")
+            except:
+                pass
+    
+    # If credentials are invalid or don't exist, get new ones
+    if not creds or not creds.valid:
+        if creds and creds.expired and creds.refresh_token:
+            try:
+                log_message("Refreshing expired credentials...")
+                creds.refresh(Request())
+                log_message("Successfully refreshed credentials")
+            except Exception as e:
+                log_message(f"Failed to refresh credentials: {e}")
+                creds = None
+        
+        if not creds:
+            # Check if client_secret.json exists
+            if not os.path.exists(CREDENTIALS_FILE):
+                raise AuthenticationError(
+                    f"client_secret.json not found at {CREDENTIALS_FILE}. "
+                    "Please download it from Google Cloud Console."
+                )
+            
+            try:
+                log_message("Starting OAuth flow for desktop application...")
+                
+                # Use InstalledAppFlow which handles desktop apps properly
+                flow = InstalledAppFlow.from_client_secrets_file(CREDENTIALS_FILE, SCOPES)
+                
+                # This will automatically open the browser and handle the auth flow
+                creds = flow.run_local_server(port=0)
+                
+                log_message("OAuth flow completed successfully")
+                
+            except Exception as e:
+                log_message(f"OAuth flow failed: {e}")
+                raise AuthenticationError(f"Failed to authenticate: {e}")
+        
+        # Save the credentials for the next run
+        if creds:
+            try:
+                with open(TOKEN_FILE, 'w') as token:
+                    token.write(creds.to_json())
+                log_message(f"Saved credentials to {TOKEN_FILE}")
+            except Exception as e:
+                log_message(f"Failed to save token: {e}")
+    
+    return creds
+
+async def ensure_authentication():
+    """Ensure we have a valid Gmail service instance."""
+    global gmail_service
+    
+    if gmail_service is None:
+        try:
+            log_message("Initializing Gmail service...")
+            creds = get_credentials()
+            if not creds:
+                raise AuthenticationError("Failed to obtain valid credentials")
+            
+            gmail_service = build('gmail', 'v1', credentials=creds)
+            log_message("Gmail service initialized successfully")
+            
+        except Exception as e:
+            log_message(f"Authentication failed: {e}")
+            raise AuthenticationError(f"Authentication failed: {e}")
+    
+    return gmail_service
+
+def extract_headers(payload: Dict[str, Any], header_names: List[str]) -> Dict[str, str]:
+    """Extract specific headers from message payload."""
+    headers = {}
+    for header in payload.get("headers", []):
+        name = header.get("name", "")
+        if name in header_names:
+            headers[name] = header.get("value", "")
+    return headers
+
+def summarize_message(message: Dict[str, Any]) -> Dict[str, Any]:
+    """Create a compact summary of a Gmail message."""
+    payload = message.get("payload", {})
+    headers = extract_headers(payload, ["Subject", "From", "To", "Date", "Message-ID"])
+    
+    return {
+        "id": message.get("id", ""),
+        "threadId": message.get("threadId", ""),
+        "headers": headers,
+        "snippet": message.get("snippet", ""),
+        "sizeEstimate": message.get("sizeEstimate", 0),
         "labelIds": message.get("labelIds", [])
     }
-
 
 def summarize_attachment(attachment: Dict[str, Any]) -> Dict[str, Any]:
     """Create a compact summary of an attachment."""
@@ -11,7 +163,6 @@ def summarize_attachment(attachment: Dict[str, Any]) -> Dict[str, Any]:
         "size": attachment.get("size", 0),
         "attachmentId": attachment.get("attachmentId", "")
     }
-
 
 # Define MCP Tools
 @server.list_tools()
@@ -68,47 +219,6 @@ async def list_tools() -> List[Tool]:
             }
         ),
         Tool(
-            name="get_message_attachments",
-            description="List attachments for a message",
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "message_id": {
-                        "type": "string",
-                        "description": "Gmail message ID"
-                    }
-                },
-                "required": ["message_id"]
-            }
-        ),
-        Tool(
-            name="download_attachment",
-            description="Download an attachment and save it",
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "message_id": {
-                        "type": "string",
-                        "description": "Gmail message ID"
-                    },
-                    "attachment_id": {
-                        "type": "string", 
-                        "description": "Attachment ID"
-                    },
-                    "filename": {
-                        "type": "string",
-                        "description": "Filename to save as"
-                    },
-                    "save_path": {
-                        "type": "string",
-                        "description": "Directory to save to",
-                        "default": "./downloads"
-                    }
-                },
-                "required": ["message_id", "attachment_id", "filename"]
-            }
-        ),
-        Tool(
             name="send_email",
             description="Send an email",
             inputSchema={
@@ -125,11 +235,6 @@ async def list_tools() -> List[Tool]:
                     "body": {
                         "type": "string",
                         "description": "Email body"
-                    },
-                    "confirm": {
-                        "type": "boolean",
-                        "description": "Require confirmation before sending",
-                        "default": True
                     }
                 },
                 "required": ["to", "subject", "body"]
@@ -155,38 +260,8 @@ async def list_tools() -> List[Tool]:
                 },
                 "required": ["query"]
             }
-        ),
-        Tool(
-            name="bulk_process_messages",
-            description="Process multiple messages at once with summaries",
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "query": {
-                        "type": "string",
-                        "description": "Gmail search query (optional)",
-                        "default": ""
-                    },
-                    "max_results": {
-                        "type": "integer",
-                        "description": "Maximum number of results (1-500)",
-                        "default": 50,
-                        "minimum": 1,
-                        "maximum": 500
-                    }
-                }
-            }
-        ),
-        Tool(
-            name="get_latest_email",
-            description="Get the most recent email",
-            inputSchema={
-                "type": "object",
-                "properties": {}
-            }
         )
     ]
-
 
 @server.call_tool()
 async def call_tool(name: str, arguments: Dict[str, Any] = None) -> List[TextContent]:
@@ -285,68 +360,10 @@ async def call_tool(name: str, arguments: Dict[str, Any] = None) -> List[TextCon
             
             return [TextContent(type="text", text=json.dumps(full_message, indent=2))]
         
-        elif name == "get_message_attachments":
-            message_id = arguments["message_id"]
-            
-            message = gmail_service.users().messages().get(
-                userId="me", 
-                id=message_id, 
-                format="full"
-            ).execute()
-            
-            attachments = []
-            
-            def extract_attachments(parts):
-                for part in parts:
-                    if part.get("filename") and part.get("body", {}).get("attachmentId"):
-                        attachments.append(summarize_attachment({
-                            "filename": part["filename"],
-                            "mimeType": part["mimeType"],
-                            "size": part["body"].get("size", 0),
-                            "attachmentId": part["body"]["attachmentId"],
-                        }))
-                    elif part.get("parts"):
-                        extract_attachments(part["parts"])
-            
-            if message.get("payload", {}).get("parts"):
-                extract_attachments(message["payload"]["parts"])
-            
-            return [TextContent(type="text", text=json.dumps(attachments, indent=2))]
-        
-        elif name == "download_attachment":
-            message_id = arguments["message_id"]
-            attachment_id = arguments["attachment_id"]
-            filename = arguments["filename"]
-            save_path = arguments.get("save_path", "./downloads")
-            
-            os.makedirs(save_path, exist_ok=True)
-            
-            attachment = gmail_service.users().messages().attachments().get(
-                userId="me", 
-                messageId=message_id, 
-                id=attachment_id
-            ).execute()
-            
-            file_data = base64.urlsafe_b64decode(attachment["data"])
-            file_path = os.path.join(save_path, filename)
-            
-            with open(file_path, "wb") as f:
-                f.write(file_data)
-            
-            result = f"Downloaded {filename} to {file_path} ({len(file_data)} bytes)"
-            return [TextContent(type="text", text=result)]
-        
         elif name == "send_email":
             to = arguments["to"]
             subject = arguments["subject"]
             body = arguments["body"]
-            confirm = arguments.get("confirm", True)
-            
-            if confirm:
-                return [TextContent(
-                    type="text", 
-                    text="Confirmation required. Set 'confirm' to false to actually send the email."
-                )]
             
             import email.message
             
@@ -395,60 +412,6 @@ async def call_tool(name: str, arguments: Dict[str, Any] = None) -> List[TextCon
             
             return [TextContent(type="text", text=json.dumps(results, indent=2))]
         
-        elif name == "bulk_process_messages":
-            query = arguments.get("query", "")
-            max_results = min(arguments.get("max_results", 50), 500)
-            
-            # Get message IDs
-            resp = gmail_service.users().messages().list(
-                userId="me", 
-                q=query, 
-                maxResults=max_results
-            ).execute()
-            
-            message_ids = [msg["id"] for msg in resp.get("messages", [])]
-            results = {
-                "total_messages": len(message_ids),
-                "messages": []
-            }
-            
-            # Process each message
-            for msg_id in message_ids:
-                try:
-                    msg = gmail_service.users().messages().get(
-                        userId="me", 
-                        id=msg_id, 
-                        format="metadata",
-                        metadataHeaders=["Subject", "From", "To", "Date"]
-                    ).execute()
-                    results["messages"].append(summarize_message(msg))
-                except Exception as e:
-                    results["messages"].append({
-                        "id": msg_id,
-                        "error": str(e)
-                    })
-            
-            return [TextContent(type="text", text=json.dumps(results, indent=2))]
-        
-        elif name == "get_latest_email":
-            resp = gmail_service.users().messages().list(
-                userId="me", 
-                maxResults=1
-            ).execute()
-            
-            messages = resp.get("messages", [])
-            if not messages:
-                return [TextContent(type="text", text="No messages found")]
-            
-            message = gmail_service.users().messages().get(
-                userId="me", 
-                id=messages[0]["id"], 
-                format="metadata"
-            ).execute()
-            
-            summary = summarize_message(message)
-            return [TextContent(type="text", text=json.dumps(summary, indent=2))]
-        
         else:
             return [TextContent(type="text", text=f"Unknown tool: {name}")]
     
@@ -458,7 +421,6 @@ async def call_tool(name: str, arguments: Dict[str, Any] = None) -> List[TextCon
         log_message(f"Tool error: {e}")
         traceback.print_exc(file=sys.stderr)
         return [TextContent(type="text", text=f"Error: {e}")]
-
 
 async def main():
     """Main entry point."""
@@ -471,7 +433,6 @@ async def main():
             streams[1], 
             server.create_initialization_options()
         )
-
 
 if __name__ == "__main__":
     asyncio.run(main())
