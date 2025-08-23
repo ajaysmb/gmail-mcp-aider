@@ -1,10 +1,17 @@
+OPTIMIZATION_REPORT.md
+
 # Sensitive files - OAuth credentials and tokens
 client_secret.json
+credentials.json
+service_account.json
 token.json
+token*.pickle
+token*.json
 
 # Virtual environment
 mcp/
 .venv/
+venv/
 
 # Python cache files
 __pycache__/
@@ -25,32 +32,29 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Aider files
 .aider*
-
-# OAuth credentials & tokens
-client_secret.json
-credentials.json
-service_account.json
-token.json
-token*.pickle
-
-# Env vars
-.env
-.env.*
-
-# Private CSV data
-july_spends.csv
-swiggy_july_spends.csv
-swiggy_spends.csv
-swiggy_spends_2.csv
-uber_spends.csv
-test.csv
 
 # Build artifacts
 build/
 dist/
 *.egg-info/
 
-# Additional files to ignore
-messedup.py
-uber_trips.csv
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Personal data files
+*.csv
+
+# Test and development files
+test_*.py
+debug_*.py
+simple_test.py
+setup_gmail_auth.py
+
+# Environment variables
+.env
+.env.*
